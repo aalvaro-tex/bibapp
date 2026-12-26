@@ -16,6 +16,7 @@ import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
 import { LocalSubject, useLocalSubjects } from "@/context/subjects-context";
 import { useStudySession } from "@/context/study-session-context";
+import { GlassView } from "expo-glass-effect";
 
 const SUBJECT_COLORS = [
     "#5a835f",
@@ -70,14 +71,16 @@ export default function SubjectPickerScreen() {
 
     return (
         <View style={[styles.container, { backgroundColor: surfaceColor }]}>
-            {/* Tirador superior discreto */}
-            <View style={styles.grabberWrapper}>
-                <View
-                    style={[
-                        styles.grabber,
-                        { backgroundColor: isDark ? "#52525B" : "#D4D4D8" },
-                    ]}
-                />
+            {/* Cabecera fija que nunca se solapa con el contenido */}
+            <View
+                style={[
+                    styles.header,
+                    {
+                        backgroundColor: surfaceColor,
+                        borderBottomColor: borderColor,
+                    },
+                ]}
+            >
             </View>
 
             {/* Cabecera fija que nunca se solapa con el contenido */}
@@ -110,7 +113,13 @@ export default function SubjectPickerScreen() {
                     style={styles.iconButton}
                     accessibilityLabel="Cerrar selector"
                 >
-                    <MaterialIcons name="close" size={22} color={textColor} />
+                    <GlassView
+                        style={styles.closeButton}
+                        glassEffectStyle="regular"
+                        isInteractive
+                    >
+                        <MaterialIcons name="keyboard-arrow-down" size={18} color={secondaryColor} />
+                    </GlassView>
                 </Pressable>
             </View>
 
@@ -326,16 +335,6 @@ const styles = StyleSheet.create({
     container: {
         flex: 1,
     },
-    grabberWrapper: {
-        alignItems: "center",
-        paddingTop: 10,
-        paddingBottom: 4,
-    },
-    grabber: {
-        width: 38,
-        height: 5,
-        borderRadius: 3,
-    },
     header: {
         flexDirection: "row",
         alignItems: "center",
@@ -470,5 +469,12 @@ const styles = StyleSheet.create({
         color: "#FFFFFF",
         fontSize: 16,
         fontWeight: "600",
+    },
+    closeButton: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        alignItems: "center",
+        justifyContent: "center",
     },
 });

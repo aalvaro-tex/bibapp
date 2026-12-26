@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    
+    <linearGradient id="glassBookGrad" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92" />
+      <stop offset="55%" stop-color="#DCFCE7" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#86EFAC" stop-opacity="0.55" />
+    </linearGradient>
+
+    
+    <linearGradient id="glassShine" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.65" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    
+    <linearGradient id="bookmarkGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98" />
+      <stop offset="100%" stop-color="#BBF7D0" stop-opacity="0.88" />
+    </linearGradient>
+  </defs>
+
+  
+  <path d="M 212 368
+       C 312 350, 424 372, 512 426
+       C 600 372, 712 350, 812 368
+       L 812 674
+       C 712 654, 600 676, 512 732
+       C 424 676, 312 654, 212 674 Z" fill="#FFFFFF" fill-opacity="0.24" stroke="#FFFFFF" stroke-width="10" stroke-linejoin="round" stroke-opacity="0.65" />
+
+  
+  <path d="M 484 412
+       L 540 412
+       L 540 756
+       L 512 728
+       L 484 756 Z" fill="url(#bookmarkGrad)" stroke="#FFFFFF" stroke-width="10" stroke-linejoin="round" />
+
+  
+  <path d="M 196 318
+       C 304 298, 422 322, 512 380
+       C 602 322, 720 298, 828 318
+       L 828 646
+       C 720 624, 602 648, 512 708
+       C 422 648, 304 624, 196 646 Z" fill="url(#glassBookGrad)" fill-opacity="0.52" stroke="#FFFFFF" stroke-width="16" stroke-linejoin="round" />
+
+  
+  <path d="M 228 344
+       C 318 328, 424 348, 496 394
+       L 496 470
+       C 418 424, 316 404, 228 420 Z" fill="url(#glassShine)" />
+  <path d="M 796 344
+       C 706 328, 600 348, 528 394
+       L 528 470
+       C 606 424, 708 404, 796 420 Z" fill="url(#glassShine)" />
+
+  
+  <path d="M 512 380 L 512 708" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-opacity="0.88" />
+
+  
+  <path d="M 262 436 C 334 424, 408 438, 464 470" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-opacity="0.45" />
+  <path d="M 262 496 C 334 484, 408 498, 464 530" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-opacity="0.35" />
+
+  
+  <path d="M 560 470 C 616 438, 690 424, 762 436" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-opacity="0.45" />
+  <path d="M 560 530 C 616 498, 690 484, 762 496" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-opacity="0.35" />
+</svg>

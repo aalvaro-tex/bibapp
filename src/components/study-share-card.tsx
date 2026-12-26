@@ -2,15 +2,19 @@ import {
     ComponentRef,
     ForwardedRef,
     forwardRef,
+    useEffect,
     useImperativeHandle,
     useMemo,
     useRef,
+    useState,
 } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import { MaterialIcons } from "@expo/vector-icons";
+import { BibWordmarkSvg } from "@/components/bib-wordmark-svg";
 
 import { getRandomComparisonForHours } from "@/data/study-comparisons";
+import { fetchComparisonPhrases, pickStudyPhraseFromList } from "@/lib/comparisons";
 
 export type StudyShareCardHandle = {
     exportAsPng: () => Promise<string>;
@@ -29,12 +33,24 @@ export const StudyShareCard = forwardRef<
     ref: ForwardedRef<StudyShareCardHandle>
 ) {
     const cardRef = useRef<ComponentRef<typeof View>>(null);
+    const [dbComparison, setDbComparison] = useState<string | null>(null);
+    useEffect(() => {
+        if (comparison) {
+            setDbComparison(null);
+            return;
+        }
+        let cancelled = false;
+        void fetchComparisonPhrases("study").then((rows) => {
+            if (!cancelled) {
+                setDbComparison(pickStudyPhraseFromList(rows, hours));
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [hours, comparison]);
 
-    const resolvedComparison = useMemo(
-        () => comparison ?? getRandomComparisonForHours(hours),
-        [hours, comparison]
-    );
-
+    const resolvedComparison = comparison ?? dbComparison ?? "";
     useImperativeHandle(
         ref,
         () => ({
@@ -61,53 +77,65 @@ export const StudyShareCard = forwardRef<
         <View
             ref={cardRef}
             collapsable={false}
-            style={styles.card}
+            style={styles.captureRoot}
         >
-            <Text style={styles.watermarkText}>
-                Yo estudio con @bibapp
-            </Text>
+            <View style={styles.card}>
+                <View style={styles.logoBadge}>
+                    <BibWordmarkSvg color="#FFFFFF" height={20} />
+                </View>
 
-            <MaterialIcons
-                name="menu-book"
-                size={140}
-                color="#E5E7EB"
-            />
-
-            <View style={styles.hoursBlock}>
-                <Text style={styles.introText}>
-                    Has estudiado
+                <Text style={styles.watermarkText}>
+                    Yo estudio con @bibapp
                 </Text>
+                <MaterialIcons
+                    name="menu-book"
+                    size={140}
+                    color="#E5E7EB"
+                />
 
-                <View style={styles.hoursRow}>
-                    <Text style={styles.hoursNumber}>
-                        {hours}
+                <View style={styles.hoursBlock}>
+                    <Text style={styles.introText}>
+                        Has estudiado
                     </Text>
 
-                    <Text style={styles.hoursUnit}>
-                        {hours === 1 ? "hora" : "horas"}
+                    <View style={styles.hoursRow}>
+                        <Text style={styles.hoursNumber}>
+                            {hours}
+                        </Text>
+
+                        <Text style={styles.hoursUnit}>
+                            {hours === 1 ? "hora" : "horas"}
+                        </Text>
+                    </View>
+                </View>
+
+                <View style={styles.comparisonBlock}>
+                    <Text style={styles.equivalentText}>
+                        ¡Eso es el equivalente a
+                    </Text>
+
+                    <Text style={styles.comparisonText}>
+                        {resolvedComparison}
                     </Text>
                 </View>
-            </View>
-
-            <View style={styles.comparisonBlock}>
-                <Text style={styles.equivalentText}>
-                    ¡Eso es el equivalente a
-                </Text>
-
-                <Text style={styles.comparisonText}>
-                    {resolvedComparison}
-                </Text>
             </View>
         </View>
     );
 });
 
 const styles = StyleSheet.create({
-    card: {
-        width: 360,
+    captureRoot: {
+        width: "100%",
+        height: "100%",
         aspectRatio: 1,
-        backgroundColor: "#000000",
+        backgroundColor: "transparent",
+    },
+
+    card: {
+        flex: 1,
+        backgroundColor: "transparent", // sin fondo negro
         borderRadius: 36,
+        overflow: "hidden",
         paddingHorizontal: 28,
         paddingTop: 42,
         paddingBottom: 28,
@@ -171,5 +199,11 @@ const styles = StyleSheet.create({
         fontSize: 22,
         fontWeight: "700",
         textAlign: "right",
+    },
+    logoBadge: {
+        position: "absolute",
+        top: 16,
+        left: 24,
+        zIndex: 2,
     },
 });

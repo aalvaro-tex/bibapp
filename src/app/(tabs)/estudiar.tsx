@@ -54,8 +54,8 @@ export default function ButtonBorderShapeExample() {
                     </LinearGradient>
                 )}
             </Pressable>
-
-            <Pressable onPress={() => { /* Aquí irá la navegación/modal para crear rutina */ }}>
+            {/* TODO para la siguiente versión: rutinas
+            <Pressable onPress={() => {  }}>
                 {({ pressed }) => (
                     <LinearGradient
                         colors={
@@ -77,7 +77,8 @@ export default function ButtonBorderShapeExample() {
                     </LinearGradient>
                 )}
             </Pressable>
-
+            */}
+            {/* TODO para la siguiente versión: rutinas
             <Host matchContents={{ vertical: true }} style={{ width: "100%" }}>
                 <Collapsible
                     isOpen={openSection === "a"}
@@ -128,6 +129,7 @@ export default function ButtonBorderShapeExample() {
                     </Column>
                 </Collapsible>
             </Host>
+            */}
         </ThemedView>
     );
 }

@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+    ActivityIndicator,
     Alert,
     Image,
     KeyboardAvoidingView,
@@ -15,7 +16,7 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
-import { MaterialIcons } from "@expo/vector-icons";
+import { MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
 import {
@@ -23,6 +24,14 @@ import {
     useUserSettings,
 } from "@/context/user-settings-context";
 import { GlassView } from "expo-glass-effect";
+import { supabase } from "@/lib/supabase";
+import { normalizeStampShape, updateUserStampShape } from "@/lib/social";
+import {
+    BibStampSvg,
+    STAMP_SHAPES,
+    StampShapeId,
+} from "@/components/stamp-svg";
+import { GlassToast } from "@/components/ui/glass-toast";
 
 const THEME_OPTIONS: {
     value: ThemePreference;
@@ -41,17 +50,143 @@ export default function SettingsScreen() {
         avatarUri,
         themePreference,
         resolvedColorScheme,
+        profileId,
+        isAuthenticated,
         updateUsername,
         updateAvatarUri,
         updateThemePreference,
+        logout,
     } = useUserSettings();
 
     const [draftUsername, setDraftUsername] = useState(username);
     const [savedFeedback, setSavedFeedback] = useState(false);
+    const [isLoggingOut, setIsLoggingOut] = useState(false);
+    const [toastMessage, setToastMessage] = useState<string | null>(null);
+    const [toastKey, setToastKey] = useState(0);
+
+    // Sello Bib
+    const [stampShape, setStampShape] = useState<StampShapeId>("classic");
+    const [savingStampShape, setSavingStampShape] = useState<StampShapeId | null>(
+        null
+    );
+
+    const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const showToast = useCallback((message: string) => {
+        setToastMessage(null);
+        requestAnimationFrame(() => {
+            setToastKey((prev) => prev + 1);
+            setToastMessage(message);
+        });
+    }, []);
 
     useEffect(() => {
         setDraftUsername(username);
     }, [username]);
+
+    useEffect(() => {
+        return () => {
+            if (feedbackTimerRef.current) {
+                clearTimeout(feedbackTimerRef.current);
+            }
+        };
+    }, []);
+
+    const loadStampShape = useCallback(async () => {
+        if (!isAuthenticated || profileId === null) {
+            setStampShape("classic");
+            return;
+        }
+
+        try {
+            const { data, error } = await supabase
+                .from("profiles")
+                .select("stamp_shape")
+                .eq("id", profileId)
+                .maybeSingle();
+
+            if (error) {
+                throw error;
+            }
+
+            if (data?.stamp_shape) {
+                setStampShape(normalizeStampShape(data.stamp_shape));
+            }
+        } catch (err) {
+            console.error("Error cargando silueta del sello Bib en ajustes:", err);
+        }
+    }, [isAuthenticated, profileId]);
+
+    useEffect(() => {
+        void loadStampShape();
+    }, [loadStampShape]);
+
+    const handleSelectStampShape = async (nextShape: StampShapeId) => {
+        if (savingStampShape !== null) return;
+
+        const previousShape = stampShape;
+        const shapeLabel =
+            STAMP_SHAPES.find((s) => s.id === nextShape)?.label ?? "Clásico";
+
+        setStampShape(nextShape);
+
+        if (!isAuthenticated || profileId === null) {
+            showToast(`Silueta del sello actualizada: ${shapeLabel}`);
+            return;
+        }
+
+        setSavingStampShape(nextShape);
+        try {
+            const savedShape = await updateUserStampShape(profileId, nextShape);
+            setStampShape(savedShape);
+            const savedLabel =
+                STAMP_SHAPES.find((s) => s.id === savedShape)?.label ??
+                shapeLabel;
+            showToast(`Silueta del sello actualizada: ${savedLabel}`);
+        } catch (err) {
+            console.error("Error guardando la silueta del sello Bib:", err);
+            setStampShape(previousShape);
+            Alert.alert(
+                "Error",
+                "No se pudo guardar la silueta del sello. Inténtalo de nuevo."
+            );
+        } finally {
+            setSavingStampShape(null);
+        }
+    };
+
+    const handleLogoutPress = () => {
+        if (!isAuthenticated || isLoggingOut) return;
+
+        Alert.alert(
+            "Cerrar sesión",
+            "¿Seguro que quieres cerrar la sesión actual?",
+            [
+                {
+                    text: "Cancelar",
+                    style: "cancel",
+                },
+                {
+                    text: "Cerrar sesión",
+                    style: "destructive",
+                    onPress: async () => {
+                        setIsLoggingOut(true);
+                        try {
+                            await logout();
+                        } catch (err) {
+                            console.error("Error al cerrar sesión:", err);
+                            Alert.alert(
+                                "Error",
+                                "No se pudo cerrar la sesión. Inténtalo de nuevo."
+                            );
+                        } finally {
+                            setIsLoggingOut(false);
+                        }
+                    },
+                },
+            ]
+        );
+    };
 
     const isDark = resolvedColorScheme === "dark";
     const bgColor = isDark ? "#000000" : "#FFFFFF";
@@ -60,10 +195,16 @@ export default function SettingsScreen() {
     const borderColor = isDark ? "#27272A" : "#E4E4E7";
     const textColor = isDark ? "#FFFFFF" : "#000000";
     const secondaryColor = isDark ? "#A1A1AA" : "#71717A";
-    const buttonBg = isDark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.05)";
+    const accentColor = "#5a835f";
 
     const hasUsernameChanged =
         draftUsername.trim().length > 0 && draftUsername.trim() !== username;
+
+    const previewUsername =
+        draftUsername.trim() || username.trim() || "estudiante";
+    const activeShapeOption = STAMP_SHAPES.find((s) => s.id === stampShape);
+    const activeShapeLabel = activeShapeOption?.label ?? "Clásico";
+    const isActiveSeasonal = Boolean(activeShapeOption?.isSeasonal);
 
     const handlePickImage = async () => {
         const permission =
@@ -85,7 +226,13 @@ export default function SettingsScreen() {
         });
 
         if (!result.canceled && result.assets[0]?.uri) {
+            const hadAvatar = Boolean(avatarUri);
             await updateAvatarUri(result.assets[0].uri);
+            showToast(
+                hadAvatar
+                    ? "Foto de perfil actualizada"
+                    : "Foto de perfil guardada"
+            );
         }
     };
 
@@ -98,7 +245,10 @@ export default function SettingsScreen() {
                 {
                     text: "Eliminar",
                     style: "destructive",
-                    onPress: () => updateAvatarUri(null),
+                    onPress: async () => {
+                        await updateAvatarUri(null);
+                        showToast("Foto de perfil eliminada");
+                    },
                 },
             ]
         );
@@ -106,9 +256,19 @@ export default function SettingsScreen() {
 
     const handleSaveUsername = async () => {
         if (!hasUsernameChanged) return;
-        await updateUsername(draftUsername);
+        const trimmed = draftUsername.trim();
+        await updateUsername(trimmed);
         setSavedFeedback(true);
-        setTimeout(() => setSavedFeedback(false), 2000);
+        showToast(`Nombre de usuario actualizado a @${trimmed}`);
+        if (feedbackTimerRef.current) {
+            clearTimeout(feedbackTimerRef.current);
+        }
+        feedbackTimerRef.current = setTimeout(() => setSavedFeedback(false), 2000);
+    };
+
+    const handleSelectTheme = async (option: (typeof THEME_OPTIONS)[number]) => {
+        await updateThemePreference(option.value);
+        showToast(`Tema cambiado a ${option.label}`);
     };
 
     return (
@@ -116,6 +276,13 @@ export default function SettingsScreen() {
             behavior={Platform.OS === "ios" ? "padding" : "height"}
             style={[styles.container, { backgroundColor: bgColor }]}
         >
+            <GlassToast
+                key={toastKey}
+                visible={toastMessage !== null}
+                message={toastMessage ?? ""}
+                onHide={() => setToastMessage(null)}
+            />
+
             {/* Cabecera */}
             <View
                 style={[
@@ -316,6 +483,145 @@ export default function SettingsScreen() {
                     </Pressable>
                 </View>
 
+                {/* Sección: Sello Bib (solo con sesión iniciada) */}
+                {isAuthenticated && profileId !== null && (
+                    <View
+                        style={[
+                            styles.sectionCard,
+                            { backgroundColor: cardBg, borderColor },
+                        ]}
+                    >
+                        <View style={styles.stampSectionHeader}>
+                            <Text style={[styles.sectionTitle, { color: secondaryColor }]}>
+                                Sello Bib
+                            </Text>
+                            {savingStampShape !== null && (
+                                <ActivityIndicator size="small" color={accentColor} />
+                            )}
+                        </View>
+
+                        <View
+                            style={[
+                                styles.stampPreviewBox,
+                                { backgroundColor: inputBg, borderColor },
+                            ]}
+                        >
+                            <BibStampSvg
+                                username={previewUsername}
+                                shape={stampShape}
+                                size={104}
+                                accentColor={accentColor}
+                                showSeasonalBadge={false}
+                            />
+                            <View style={styles.stampPreviewMeta}>
+                                <Text
+                                    style={[
+                                        styles.stampPreviewCaption,
+                                        { color: secondaryColor },
+                                    ]}
+                                >
+                                    Silueta seleccionada
+                                </Text>
+                                <Text
+                                    style={[
+                                        styles.stampPreviewTitle,
+                                        { color: textColor },
+                                    ]}
+                                >
+                                    {activeShapeLabel}
+                                </Text>
+                                <Text
+                                    numberOfLines={1}
+                                    style={[
+                                        styles.stampPreviewHandle,
+                                        { color: accentColor },
+                                    ]}
+                                >
+                                    {previewUsername.startsWith("@")
+                                        ? previewUsername
+                                        : `@${previewUsername}`}
+                                </Text>
+                            </View>
+                        </View>
+
+                        {isActiveSeasonal && (
+                            <View style={styles.limitedTimeRow}>
+                                <MaterialCommunityIcons
+                                    name="clock-time-eight-outline"
+                                    size={16}
+                                    color={accentColor}
+                                />
+                                <Text
+                                    style={[
+                                        styles.limitedTimeText,
+                                        { color: secondaryColor },
+                                    ]}
+                                >
+                                    Disponible por tiempo limitado
+                                </Text>
+                            </View>
+                        )}
+
+                        <View style={styles.stampShapesGrid}>
+                            {STAMP_SHAPES.map((option) => {
+                                const isSelected = option.id === stampShape;
+                                const isSavingThis = savingStampShape === option.id;
+
+                                return (
+                                    <Pressable
+                                        key={option.id}
+                                        onPress={() => void handleSelectStampShape(option.id)}
+                                        accessibilityRole="button"
+                                        accessibilityState={{ selected: isSelected }}
+                                        accessibilityLabel={`Seleccionar silueta ${option.label}`}
+                                        style={({ pressed }) => [
+                                            styles.stampShapeCard,
+                                            {
+                                                backgroundColor: inputBg,
+                                                borderColor: isSelected ? accentColor : borderColor,
+                                            },
+                                            isSelected && styles.themeOptionSelected,
+                                            pressed && styles.pressed,
+                                        ]}
+                                    >
+                                        {Boolean(option.isSeasonal) && (
+                                            <View
+                                                style={styles.seasonalClockBadge}
+                                                pointerEvents="none"
+                                            >
+                                                <MaterialCommunityIcons
+                                                    name="clock-time-eight-outline"
+                                                    size={24}
+                                                    color={accentColor}
+                                                />
+                                            </View>
+                                        )}
+
+                                        <BibStampSvg
+                                            username={previewUsername}
+                                            shape={option.id}
+                                            size={64}
+                                            accentColor={accentColor}
+                                            showSeasonalBadge={false}
+                                        />
+                                        <Text
+                                            numberOfLines={1}
+                                            style={[
+                                                styles.stampShapeLabel,
+                                                {
+                                                    color: isSelected ? accentColor : textColor,
+                                                },
+                                            ]}
+                                        >
+                                            {isSavingThis ? "Guardando…" : option.label}
+                                        </Text>
+                                    </Pressable>
+                                );
+                            })}
+                        </View>
+                    </View>
+                )}
+
                 {/* Sección: Apariencia / Tema */}
                 <View
                     style={[
@@ -333,9 +639,7 @@ export default function SettingsScreen() {
                             return (
                                 <Pressable
                                     key={option.value}
-                                    onPress={() =>
-                                        updateThemePreference(option.value)
-                                    }
+                                    onPress={() => void handleSelectTheme(option)}
                                     style={({ pressed }) => [
                                         styles.themeOption,
                                         {
@@ -374,6 +678,40 @@ export default function SettingsScreen() {
                         })}
                     </View>
                 </View>
+
+                {/* Botón de cerrar sesión al final */}
+                {isAuthenticated && (
+                    <Pressable
+                        disabled={isLoggingOut}
+                        onPress={handleLogoutPress}
+                        accessibilityRole="button"
+                        accessibilityLabel="Cerrar sesión"
+                        style={({ pressed }) => [
+                            styles.logoutButton,
+                            {
+                                backgroundColor: cardBg,
+                                borderColor: isDark
+                                    ? "rgba(239, 68, 68, 0.35)"
+                                    : "rgba(220, 38, 38, 0.25)",
+                            },
+                            pressed && styles.pressed,
+                            isLoggingOut && { opacity: 0.6 },
+                        ]}
+                    >
+                        {isLoggingOut ? (
+                            <ActivityIndicator size="small" color="#EF4444" />
+                        ) : (
+                            <MaterialCommunityIcons
+                                name="logout"
+                                size={20}
+                                color="#EF4444"
+                            />
+                        )}
+                        <Text style={styles.logoutButtonText}>
+                            {isLoggingOut ? "Cerrando sesión…" : "Cerrar sesión"}
+                        </Text>
+                    </Pressable>
+                )}
             </ScrollView>
         </KeyboardAvoidingView>
     );
@@ -411,6 +749,55 @@ const styles = StyleSheet.create({
         fontWeight: "600",
         textTransform: "uppercase",
         letterSpacing: 0.4,
+    },
+    stampSectionHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+    stampPreviewBox: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 14,
+        padding: 12,
+        borderRadius: 12,
+        borderWidth: StyleSheet.hairlineWidth,
+    },
+    limitedTimeRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        marginTop: -4,
+        paddingHorizontal: 2,
+    },
+    limitedTimeText: {
+        fontSize: 12,
+        fontWeight: "500",
+    },
+    stampPreviewMeta: {
+        flex: 1,
+        gap: 2,
+    },
+    stampPreviewCaption: {
+        fontSize: 12,
+        fontWeight: "500",
+    },
+    stampPreviewTitle: {
+        fontSize: 16,
+        fontWeight: "700",
+    },
+    stampPreviewHandle: {
+        fontSize: 13,
+        fontWeight: "600",
+    },
+    stampShapesGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 10,
+    },
+    stampShapeLabel: {
+        fontSize: 13,
+        fontWeight: "600",
     },
     avatarRow: {
         flexDirection: "row",
@@ -520,11 +907,43 @@ const styles = StyleSheet.create({
         fontSize: 13,
         fontWeight: "600",
     },
+    logoutButton: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        height: 48,
+        borderRadius: 14,
+        borderWidth: 1,
+        marginTop: 4,
+    },
+    logoutButtonText: {
+        color: "#EF4444",
+        fontSize: 15,
+        fontWeight: "700",
+    },
     nativeGlassButton: {
         width: 44,
         height: 44,
         borderRadius: 22,
         alignItems: "center",
         justifyContent: "center",
+    },
+    stampShapeCard: {
+        width: "48.2%",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+        paddingVertical: 10,
+        paddingHorizontal: 8,
+        borderRadius: 12,
+        borderWidth: 1,
+        position: "relative",
+    },
+    seasonalClockBadge: {
+        position: "absolute",
+        top: 6,
+        right: 6,
+        zIndex: 2,
     },
 });

@@ -1,7 +1,15 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from "react";
+import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const STORAGE_KEY = "@estudy/local_subjects";
+
+const canUseAsyncStorage = (): boolean => {
+    if (Platform.OS === "web" && typeof window === "undefined") {
+        return false;
+    }
+    return Boolean(AsyncStorage);
+};
 
 export type LocalSubject = {
     id: string;
@@ -24,6 +32,10 @@ export function SubjectsProvider({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         const loadSubjects = async () => {
+            if (!canUseAsyncStorage()) {
+                setIsLoading(false);
+                return;
+            }
             try {
                 const raw = await AsyncStorage.getItem(STORAGE_KEY);
                 if (raw) {
@@ -41,6 +53,7 @@ export function SubjectsProvider({ children }: { children: ReactNode }) {
 
     const persistSubjects = async (updated: LocalSubject[]) => {
         setSubjects(updated);
+        if (!canUseAsyncStorage()) return;
         try {
             await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
         } catch (error) {

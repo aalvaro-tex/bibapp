@@ -6,7 +6,7 @@ import {
     useRef,
     useState,
 } from "react";
-import { AppState, AppStateStatus } from "react-native";
+import { AppState, AppStateStatus, Platform } from "react-native";
 import { router } from "expo-router";
 import { LocalSubject } from "./subjects-context";
 import {
@@ -14,9 +14,19 @@ import {
     scheduleBreakEndingNotification,
 } from "@/utils/break-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { saveStudySessionToSupabase } from "@/lib/social";
+import { useUserSettings } from "./user-settings-context";
 
 export type TopicType = "P" | "E" | "R" | "A";
 const SESSIONS_STORAGE_KEY = "@estudy/completed_sessions";
+
+const canUseAsyncStorage = (): boolean => {
+    if (Platform.OS === "web" && typeof window === "undefined") {
+        return false;
+    }
+    return Boolean(AsyncStorage);
+};
+
 export type SessionTopic = {
     id: string;
     name: string;
@@ -36,7 +46,8 @@ export type SessionSummary = {
     id: string;
     sessionNumber: number;
     title: string;
-    completedAt: string; // ISO string
+    startedAt?: string;
+    completedAt: string;
     formattedElapsedTime: string;
     elapsedSeconds: number;
     formattedBreakTime: string;
@@ -75,6 +86,7 @@ type StudySessionContextValue = {
     lastSessionSummary: SessionSummary | null;
     toggleBreak: () => void;
     completeSession: () => SessionSummary;
+    discardSession: () => void;
     breakRemainingSeconds: number;
     formattedBreakRemainingTime: string;
     startBreak: (durationMinutes: number) => void;
@@ -95,6 +107,12 @@ const formatDuration = (totalSeconds: number) =>
         .join(":");
 
 export function StudySessionProvider({ children }: { children: ReactNode }) {
+    const { profileId } = useUserSettings();
+    const profileIdRef = useRef<number | null>(profileId);
+
+    useEffect(() => {
+        profileIdRef.current = profileId;
+    }, [profileId]);
     const [sessionStartedAt, setSessionStartedAt] = useState<number | null>(null);
     const [isModalVisible, setIsModalVisible] = useState(false);
     const [title, setTitle] = useState("Sesión libre");
@@ -115,7 +133,7 @@ export function StudySessionProvider({ children }: { children: ReactNode }) {
     const [subjects, setSubjects] = useState<SessionSubject[]>([]);
     const [breakSeconds, setBreakSeconds] = useState(0);
     const [isOnBreak, setIsOnBreak] = useState(false);
-    const [completedSessionsCount, setCompletedSessionsCount] = useState(0);
+    const [, setCompletedSessionsCount] = useState(0);
     const [lastSessionSummary, setLastSessionSummary] =
         useState<SessionSummary | null>(null);
 
@@ -153,6 +171,7 @@ export function StudySessionProvider({ children }: { children: ReactNode }) {
     };
 
     useEffect(() => {
+        if (!canUseAsyncStorage()) return;
         AsyncStorage.getItem(SESSIONS_STORAGE_KEY).then((raw) => {
             if (raw) {
                 setCompletedSessions(JSON.parse(raw));
@@ -163,7 +182,6 @@ export function StudySessionProvider({ children }: { children: ReactNode }) {
     const syncTimers = () => {
         const now = Date.now();
 
-        // Tiempo total de sesión continuo (no se detiene durante los descansos)
         const totalSessionSeconds =
             sessionStartedAt !== null
                 ? Math.max(0, Math.floor((now - sessionStartedAt) / 1000))
@@ -306,6 +324,31 @@ export function StudySessionProvider({ children }: { children: ReactNode }) {
         }
     };
 
+    const discardSession = () => {
+        // Cancela cualquier notificación de descanso pendiente si la usas
+        if (typeof cancelBreakEndingNotification === "function" && breakNotificationIdRef?.current) {
+            cancelBreakEndingNotification(breakNotificationIdRef.current);
+            breakNotificationIdRef.current = null;
+        }
+
+        if (isModalVisible && router.canGoBack()) {
+            router.back();
+        }
+
+        setIsModalVisible(false);
+        setIsOnBreak(false);
+        setSessionStartedAt(null);
+        setElapsedSeconds(0);
+        setBreakSeconds(0);
+        setBreakStartedAt(null);
+        setBreakDurationSeconds(0);
+        setBreakRemainingSeconds(0);
+        if (typeof resetClockRefs === "function") {
+            resetClockRefs();
+        }
+        setSubjects([]);
+    };
+
     const resetClockRefs = () => {
         clearScheduledBreakNotification();
         accumulatedStudySecondsRef.current = 0;
@@ -319,6 +362,11 @@ export function StudySessionProvider({ children }: { children: ReactNode }) {
 
     const completeSession = (): SessionSummary => {
         const now = Date.now();
+        const startedAtIso =
+            sessionStartedAt !== null
+                ? new Date(sessionStartedAt).toISOString()
+                : new Date(now).toISOString();
+
         const finalSessionSeconds =
             sessionStartedAt !== null
                 ? Math.max(0, Math.floor((now - sessionStartedAt) / 1000))
@@ -338,6 +386,7 @@ export function StudySessionProvider({ children }: { children: ReactNode }) {
             id: `${now}-${nextSessionNumber}`,
             sessionNumber: nextSessionNumber,
             title,
+            startedAt: startedAtIso,
             completedAt: new Date(now).toISOString(),
             formattedElapsedTime: formatDuration(finalSessionSeconds),
             elapsedSeconds: finalSessionSeconds,
@@ -352,9 +401,39 @@ export function StudySessionProvider({ children }: { children: ReactNode }) {
             })),
         };
 
+        const activeProfileId = profileIdRef.current ?? profileId;
+
+        if (activeProfileId !== null) {
+            void saveStudySessionToSupabase({
+                userId: activeProfileId,
+                title,
+                startedAtIso,
+                durationSeconds: finalSessionSeconds,
+                subjectsData: subjects.map((s) => ({
+                    id: s.id,
+                    subjectId: s.subjectId,
+                    name: s.name,
+                    color: s.color,
+                    topics: s.topics.map((t) => ({
+                        id: t.id,
+                        name: t.name,
+                        type: t.type,
+                        completed: t.completed,
+                    })),
+                })),
+            }).catch((err) => {
+                console.error("Error guardando sesión en Supabase:", err);
+            });
+        }
+
         const updatedSessions = [summary, ...completedSessions];
         setCompletedSessions(updatedSessions);
-        AsyncStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(updatedSessions));
+        if (canUseAsyncStorage()) {
+            void AsyncStorage.setItem(
+                SESSIONS_STORAGE_KEY,
+                JSON.stringify(updatedSessions)
+            );
+        }
 
         setCompletedSessionsCount(nextSessionNumber);
         setLastSessionSummary(summary);
@@ -489,11 +568,12 @@ export function StudySessionProvider({ children }: { children: ReactNode }) {
                 lastSessionSummary,
                 toggleBreak,
                 completeSession,
+                discardSession,
                 breakRemainingSeconds,
                 formattedBreakRemainingTime,
                 startBreak,
                 cancelBreak,
-                completedSessions
+                completedSessions,
             }}
         >
             {children}

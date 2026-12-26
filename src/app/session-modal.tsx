@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
     Alert,
     Pressable,
@@ -14,10 +14,13 @@ import { LinearGradient } from "expo-linear-gradient";
 import { MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemedText } from "@/components/themed-text";
+import { GlassToast } from "@/components/ui/glass-toast";
 import { Spacing } from "@/constants/theme";
 import { useStudySession } from "@/context/study-session-context";
 import { SessionSubjectCard } from "@/components/session-subject-card";
 import { BreakDurationDialog } from "@/components/break-duration-dialog";
+import { BibWordmarkSvg } from "@/components/bib-wordmark-svg";
+import { useToast } from "@/context/toast-context";
 
 export default function SessionScreen() {
     const colorScheme = useColorScheme();
@@ -25,6 +28,39 @@ export default function SessionScreen() {
     const isDark = colorScheme === "dark";
 
     const [isBreakDialogVisible, setIsBreakDialogVisible] = useState(false);
+    const [toastMessage, setToastMessage] = useState<string | null>(null);
+    const [toastKey, setToastKey] = useState(0);
+
+    const { showToast } = useToast();
+
+    const handleFinishSessionPress = () => {
+        Alert.alert(
+            "Finalizar sesión",
+            "¿Qué quieres hacer con la sesión actual?",
+            [
+                { text: "Cancelar", style: "cancel" },
+                {
+                    text: "Terminar",
+                    style: "default",
+                    onPress: () => {
+                        completeSession();
+                        router.replace("/session-summary");
+                    },
+                },
+                {
+                    text: "Descartar",
+                    style: "destructive",
+                    onPress: () => {
+                        discardSession();
+                        // Pequeño retraso por si discardSession() ejecuta router.back() en el mismo tick
+                        setTimeout(() => {
+                            showToast("Sesión descartada");
+                        }, 80);
+                    },
+                },
+            ]
+        );
+    };
 
     const openSubjectPicker = () => {
         router.push("/subject-picker-modal");
@@ -40,6 +76,7 @@ export default function SessionScreen() {
         removeSubject,
         toggleTopicCompleted,
         completeSession,
+        discardSession,
         isOnBreak,
         breakSeconds,
         breakRemainingSeconds,
@@ -86,26 +123,6 @@ export default function SessionScreen() {
         setIsBreakDialogVisible(true);
     };
 
-    const handleFinishSessionPress = () => {
-        Alert.alert(
-            "Terminar sesión",
-            "¿Seguro que quieres finalizar la sesión actual?",
-            [
-                {
-                    text: "Cancelar",
-                    style: "cancel",
-                },
-                {
-                    text: "Terminar",
-                    style: "default",
-                    onPress: () => {
-                        completeSession();
-                        router.replace("/session-summary");
-                    },
-                },
-            ]
-        );
-    };
 
     const totalBreakDuration = Math.max(1, breakSeconds + breakRemainingSeconds);
     const breakProgressPercent = Math.max(
@@ -123,6 +140,13 @@ export default function SessionScreen() {
                 },
             ]}
         >
+            <GlassToast
+                key={toastKey}
+                visible={toastMessage !== null}
+                message={toastMessage ?? ""}
+                onHide={() => setToastMessage(null)}
+            />
+
             <View style={styles.sessionHeader}>
                 <ThemedText type="subtitle">{title}</ThemedText>
 
@@ -136,8 +160,8 @@ export default function SessionScreen() {
                             glassEffectStyle="regular"
                             isInteractive
                         >
-                            <MaterialIcons
-                                name="check"
+                            <MaterialCommunityIcons
+                                name="flag-checkered"
                                 size={22}
                                 color={isDark ? "#FFFFFF" : "#000000"}
                             />
@@ -245,10 +269,9 @@ export default function SessionScreen() {
             <View style={styles.sessionContent}>
                 {subjects.length === 0 ? (
                     <View style={styles.emptyState}>
-                        <MaterialIcons
-                            name="menu-book"
-                            size={68}
+                        <BibWordmarkSvg
                             color={isDark ? "#52525B" : "#A1A1AA"}
+                            height={44}
                         />
 
                         <ThemedText

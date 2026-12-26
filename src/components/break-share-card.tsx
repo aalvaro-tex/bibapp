@@ -2,14 +2,18 @@ import {
     ComponentRef,
     ForwardedRef,
     forwardRef,
+    useEffect,
     useImperativeHandle,
     useMemo,
     useRef,
+    useState,
 } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { getComparisonForBreakMinutes } from "@/data/break-comparisons";
+import { BibWordmarkSvg } from "@/components/bib-wordmark-svg";
+import { fetchComparisonPhrases, pickBreakPhraseFromList } from "@/lib/comparisons";
 
 export type BreakShareCardHandle = {
     exportAsPng: () => Promise<string>;
@@ -30,11 +34,24 @@ export const BreakShareCard = forwardRef<
     const cardRef = useRef<ComponentRef<typeof View>>(null);
     const safeMinutes = Math.max(0, Math.floor(minutes));
 
-    const resolvedComparison = useMemo(
-        () => comparison ?? getComparisonForBreakMinutes(safeMinutes),
-        [safeMinutes, comparison]
-    );
+    const [dbComparison, setDbComparison] = useState<string | null>(null);
+    useEffect(() => {
+        if (comparison) {
+            setDbComparison(null);
+            return;
+        }
+        let cancelled = false;
+        void fetchComparisonPhrases("break").then((rows) => {
+            if (!cancelled) {
+                setDbComparison(pickBreakPhraseFromList(rows, safeMinutes));
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [safeMinutes, comparison]);
 
+    const resolvedComparison = comparison ?? dbComparison ?? "";
     useImperativeHandle(
         ref,
         () => ({
@@ -59,54 +76,66 @@ export const BreakShareCard = forwardRef<
         <View
             ref={cardRef}
             collapsable={false}
-            style={styles.card}
+            style={styles.captureRoot}
         >
-            <Text style={styles.watermarkText}>
-                Yo estudio con @bibapp
-            </Text>
+            <View style={styles.card}>
+                <View style={styles.logoBadge}>
+                    <BibWordmarkSvg color="#FFFFFF" height={20} />
+                </View>
 
-            <MaterialCommunityIcons
-                name="coffee-outline"
-                size={132}
-                color="#E5E7EB"
-            />
-
-            <View style={styles.minutesBlock}>
-                <Text style={styles.introText}>
-                    Has descansado
+                <Text style={styles.watermarkText}>
+                    Yo estudio con @bibapp
                 </Text>
 
-                <View style={styles.minutesRow}>
-                    <Text style={styles.minutesNumber}>
-                        {safeMinutes}
+                <MaterialCommunityIcons
+                    name="coffee-outline"
+                    size={132}
+                    color="#E5E7EB"
+                />
+
+                <View style={styles.minutesBlock}>
+                    <Text style={styles.introText}>
+                        Has descansado
                     </Text>
 
-                    <Text style={styles.minutesUnit}>
-                        {safeMinutes === 1 ? "minuto" : "minutos"}
+                    <View style={styles.minutesRow}>
+                        <Text style={styles.minutesNumber}>
+                            {safeMinutes}
+                        </Text>
+
+                        <Text style={styles.minutesUnit}>
+                            {safeMinutes === 1 ? "minuto" : "minutos"}
+                        </Text>
+                    </View>
+                </View>
+
+                <View style={styles.comparisonBlock}>
+                    <Text style={styles.equivalentText}>
+                        ¡En ese tiempo podrías haber
+                    </Text>
+
+                    <Text style={styles.comparisonText}>
+                        {resolvedComparison}
                     </Text>
                 </View>
-            </View>
-
-            <View style={styles.comparisonBlock}>
-                <Text style={styles.equivalentText}>
-                    ¡En ese tiempo podrías haber
-                </Text>
-
-                <Text style={styles.comparisonText}>
-                    {resolvedComparison}
-                </Text>
             </View>
         </View>
     );
 });
 
 const styles = StyleSheet.create({
-    card: {
+    captureRoot: {
         width: "100%",
         height: "100%",
         aspectRatio: 1,
-        backgroundColor: "#000000",
+        backgroundColor: "transparent",
+    },
+
+    card: {
+        flex: 1,
+        backgroundColor: "transparent", // sin fondo negro
         borderRadius: 36,
+        overflow: "hidden",
         paddingHorizontal: 28,
         paddingTop: 42,
         paddingBottom: 28,
@@ -170,5 +199,11 @@ const styles = StyleSheet.create({
         fontSize: 20,
         fontWeight: "700",
         textAlign: "right",
+    },
+    logoBadge: {
+        position: "absolute",
+        top: 16,
+        left: 24,
+        zIndex: 2,
     },
 });
