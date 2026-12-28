@@ -15,7 +15,7 @@ const BUILD_NUMBER =
     Constants.expoConfig?.ios?.buildNumber ??
     Constants.nativeBuildVersion ??
     "1";
-const SUPPORT_EMAIL = "soporte@estudy.app";
+const SUPPORT_EMAIL = "soporte@bib.app";
 const CONTACT_CREATOR = "@aalvaro.tex";
 
 export default function InfoScreen() {
@@ -125,7 +125,7 @@ export default function InfoScreen() {
                 <View style={[styles.groupCard, { backgroundColor: cardBg, borderColor }]}>
                     <Pressable
                         onPress={() =>
-                            handleOpenLink("https://www.instagram.com/aalvaro.tex", "Perfil del desarrollador")
+                            handleOpenLink("https://aalvaro-tex.info/", "Perfil del desarrollador")
                         }
                         style={({ pressed }) => [
                             styles.actionRow,
@@ -174,7 +174,7 @@ export default function InfoScreen() {
 
                     <Pressable
                         onPress={() =>
-                            handleOpenLink("https://aalvaro-tex.info/bib/soporte.html", "Documentación y recursos")
+                            handleOpenLink("https://bibapp.info/privacidad.html", "Privacidad")
                         }
                         style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}
                     >

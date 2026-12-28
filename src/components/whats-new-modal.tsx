@@ -59,7 +59,7 @@ export function WhatsNewModal({
                     </View>
 
                     <ThemedText type="subtitle" style={styles.title}>
-                        Qué hay de nuevo en estudy
+                        Qué hay de nuevo en bib
                     </ThemedText>
 
                     <Text style={[styles.subtitle, { color: secondaryColor }]}>

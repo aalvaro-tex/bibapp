@@ -2,7 +2,7 @@
   "expo": {
     "name": "bib",
     "slug": "bib",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/tabIcons/bib-text.png",
     "scheme": "bib",
@@ -34,11 +34,11 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#5a835f",
-          "image": "./assets/images/splash-icon.png",
+          "image": "./assets/images/tabIcons/bib-text.png",
           "imageWidth": 200,
           "dark": {
             "backgroundColor": "#09090b",
-            "image": "./assets/images/splash-icon.png"
+            "image": "./assets/images/tabIcons/bib-text.png"
           }
         }
       ],
